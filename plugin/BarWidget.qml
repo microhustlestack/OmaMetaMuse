@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Widgets
 import qs.Commons
 import qs.Ui
+import "Safety.js" as Safety
 
 // Muse companion widget for the Omarchy bar.
 //
@@ -20,6 +21,8 @@ import qs.Ui
 BarWidget {
   id: root
   moduleName: "io.github.microhustlestack.muse"
+
+  Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   readonly property string iconName: setting("iconName", "muse-ai")
   readonly property string label: setting("label", "Muse")
@@ -52,9 +55,9 @@ BarWidget {
   property var registeredBar: null
   readonly property bool tooltipHovered: visible && interactive && !concealed && mouseArea.containsMouse
   readonly property string tooltipText: {
-    if (root.linkState === "") return "Muse: checking the gadget service..."
-    if (root.linked) return "Muse gadget service active. Click to open Muse."
-    return "Muse gadget service " + root.linkState + ". Click to open Muse."
+    if (root.linkState === "") return Safety.tooltip(strings.t("status.checking"))
+    if (root.linked) return Safety.tooltip(strings.t("status.active"))
+    return Safety.tooltip(strings.t("status.other").arg(root.linkState))
   }
   property real pressScale: root.pressable
     && ((mouseArea.pressedButtons | root.heldButtons) & (Qt.LeftButton | Qt.RightButton | Qt.MiddleButton))
@@ -150,7 +153,7 @@ BarWidget {
     stdout: StdioCollector {
       onStreamFinished: {
         checkTimeout.stop()
-        root.linkState = text.trim() || "unavailable"
+        root.linkState = Safety.serviceState(text)
       }
     }
   }

@@ -1,0 +1,5 @@
+{
+  "status.checking": "Muse: checking the gadget service…",
+  "status.active": "Muse gadget service active (pairing not verified). Click to open Muse.",
+  "status.other": "Muse gadget service: %1. Click to open Muse."
+}
