@@ -219,7 +219,7 @@ you configure; it does not install or control the gadget service.
 ## The CLI
 
 ```text
-muse-ai doctor           Check OS, arch, Bluetooth, service, launcher, plugin
+muse-ai doctor           Check OS, arch, Bluetooth, service, launcher, plugin (--verify-pairing)
 muse-ai status           Short status: service, launcher, CLI, icon, plugin
 muse-ai open             Open Muse (muse.ai) as a webapp
 muse-ai launcher         Install or reinstall the Muse AI menu entry
@@ -230,9 +230,20 @@ muse-ai pair-help        Print the pairing steps in order
 muse-ai plugin-install   Install the bundled Omarchy bar plugin (--force, --if-missing)
 muse-ai plugin-remove    Remove the Omarchy bar plugin
 muse-ai security         Print the security notice and disclaimer
+muse-ai update           Pull the repo, refresh CLI/launcher/plugin (--check, --no-plugin)
 muse-ai version          Print the CLI version
 muse-ai uninstall        Remove the launcher, icons, CLI, and plugin
 ```
+
+`muse-ai update` pulls your OmaMetaMuse clone (fast-forward only, and it
+refuses to run with uncommitted changes), refreshes the CLI, launcher, and
+plugin source, and reinstalls the bar plugin. `muse-ai update --check`
+only reports whether an update is available. Set `MUSE_AI_REPO` if your
+clone is not at `~/OmaMetaMuse`.
+
+`muse-ai doctor --verify-pairing` verifies the saved gadget pairing through
+`sudo musegadget doctor`, because the saved pairing is root-owned. Without
+the flag, doctor and status say how to verify it instead of guessing.
 
 `muse-ai install-gadget` requires you to type `INSTALL` after the notice.
 For automation, read [SECURITY.md](SECURITY.md) and

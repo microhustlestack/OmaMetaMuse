@@ -20,6 +20,14 @@ fi
 
 echo "==> manifest JSON"
 python3 -m json.tool plugin/manifest.json >/dev/null
+python3 -m json.tool plugin/i18n/en.json >/dev/null
+
+echo "==> plugin safety tests"
+if command -v node >/dev/null 2>&1; then
+  node plugin/safety.test.cjs
+else
+  echo "  node not found; skipping plugin safety tests"
+fi
 
 echo "==> desktop entry"
 if command -v desktop-file-validate >/dev/null 2>&1; then

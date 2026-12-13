@@ -1,6 +1,6 @@
 # Maintainer: J'Juan Wilson Jr. <hello@microhustlestack.com>
 pkgname=muse-ai-omarchy-git
-pkgver=0.2.0.r0.g0000000
+pkgver=1.3.0.r0.g0000000
 pkgrel=1
 pkgdesc="OmaMetaMuse by WSTUNLTD: Muse AI launcher plus a safe wrapper for Meta's official Muse Gadgets SDK on Omarchy"
 arch=('any')
@@ -21,7 +21,7 @@ install=muse-ai-omarchy.install
 
 pkgver() {
   cd "$srcdir/OmaMetaMuse"
-  printf "%s.r%s.g%s" "0.2.0" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+  printf "%s.r%s.g%s" "1.3.0" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
 }
 
 check() {
@@ -40,7 +40,9 @@ package() {
   install -Dm644 share/applications/Muse.desktop "$pkgdir/usr/share/muse-ai-omarchy/Muse.desktop"
 
   install -Dm644 plugin/BarWidget.qml "$pkgdir/usr/share/muse-ai-omarchy/plugin/BarWidget.qml"
+  install -Dm644 plugin/Safety.js "$pkgdir/usr/share/muse-ai-omarchy/plugin/Safety.js"
   install -Dm644 plugin/manifest.json "$pkgdir/usr/share/muse-ai-omarchy/plugin/manifest.json"
+  install -Dm644 plugin/i18n/en.json "$pkgdir/usr/share/muse-ai-omarchy/plugin/i18n/en.json"
   install -Dm644 plugin/README.md "$pkgdir/usr/share/muse-ai-omarchy/plugin/README.md"
   install -Dm644 plugin/LICENSE "$pkgdir/usr/share/muse-ai-omarchy/plugin/LICENSE"
 

@@ -4,7 +4,7 @@
 # Gadgets Linux Device SDK, fetched from the official repo at install time.
 set -euo pipefail
 
-MUSE_AI_VERSION="1.2.0"
+MUSE_AI_VERSION="1.3.0"
 PLUGIN_ID="io.github.microhustlestack.muse"
 UPSTREAM_REPO="facebookincubator/muse-gadget-sdk"
 UPSTREAM_INSTALL_URL="https://raw.githubusercontent.com/${UPSTREAM_REPO}/main/linux/install.sh"
@@ -185,9 +185,36 @@ report_bar_plugin() {
   fi
 }
 
+report_pairing() {
+  local verify="${1:-0}"
+  if ! command -v musegadget >/dev/null 2>&1; then
+    info "pairing: musegadget CLI not found (gadget service not installed?)"
+    return 0
+  fi
+  if [[ $verify -eq 1 ]]; then
+    local out pairing_line
+    out="$(sudo musegadget doctor 2>&1 || true)"
+    pairing_line="$(printf '%s\n' "$out" | grep -i 'Pairing:' | head -1 || true)"
+    case "$pairing_line" in
+      *"[OK]"*) ok "pairing: verified (${pairing_line#*Pairing: })" ;;
+      "") warn "pairing: could not verify; run: sudo musegadget doctor" ;;
+      *) warn "pairing: ${pairing_line#*Pairing: }" ;;
+    esac
+  else
+    info "pairing: saved pairing is root-owned; verify with: muse-ai doctor --verify-pairing"
+  fi
+}
+
 cmd_doctor() {
   banner
-  local rc=0
+  local rc=0 verify_pairing=0
+  while (( $# > 0 )); do
+    case "$1" in
+      --verify-pairing) verify_pairing=1 ;;
+      *) fail "unknown doctor option: $1" ;;
+    esac
+    shift
+  done
 
   echo "System"
   if [[ -r /etc/os-release ]]; then
@@ -269,6 +296,7 @@ cmd_doctor() {
   else
     warn "musegadget service not active (not installed, or not started)"
   fi
+  report_pairing "$verify_pairing"
 
   echo "Launcher"
   if [[ -f "$HOME/.local/share/applications/Muse.desktop" ]]; then
@@ -315,6 +343,7 @@ cmd_status() {
   else
     info "musegadget: not enabled at boot"
   fi
+  report_pairing 0
   if [[ -f "$HOME/.local/share/applications/Muse.desktop" ]]; then
     ok "launcher: installed (user)"
   elif [[ -f /usr/share/applications/Muse.desktop ]]; then
@@ -568,6 +597,22 @@ plugin_source() {
   return 1
 }
 
+prune_plugin_backups() {
+  local keep="${1:-1}" parent
+  parent="$(dirname "$PLUGIN_DEST")"
+  [[ -d $parent ]] || return 0
+  local -a backups=()
+  local entry
+  while IFS= read -r entry; do
+    backups+=("$entry")
+  done < <(find "$parent" -mindepth 1 -maxdepth 1 -type d -name ".${PLUGIN_ID}.backup.*" -printf '%T@ %p\n' 2>/dev/null | sort -rn | cut -d' ' -f2-)
+  local i
+  for (( i = keep; i < ${#backups[@]}; i++ )); do
+    rm -rf -- "${backups[i]}"
+    info "pruned old plugin backup: ${backups[i]}"
+  done
+}
+
 enable_bar_plugin() {
   if command -v omarchy >/dev/null 2>&1; then
     if command -v omarchy-shell >/dev/null 2>&1; then
@@ -618,6 +663,7 @@ cmd_plugin_install() {
   mkdir -p "$PLUGIN_DEST"
   cp -a "$src/." "$PLUGIN_DEST/"
   ok "plugin files: $PLUGIN_DEST"
+  prune_plugin_backups 1
 
   enable_bar_plugin
   info "Settings, IPC, and removal: $PLUGIN_DEST/README.md"
@@ -708,12 +754,83 @@ cmd_uninstall() {
   info "The gadget service is separate. From the checkout, use: ./install.sh uninstall-gadget"
 }
 
+find_repo() {
+  local candidate
+  local -a candidates=()
+  if [[ -n ${MUSE_AI_REPO:-} ]]; then
+    candidates=("$MUSE_AI_REPO")
+  else
+    candidates=("$REPO_DIR" "$HOME/OmaMetaMuse")
+  fi
+  for candidate in "${candidates[@]}"; do
+    [[ -n $candidate ]] || continue
+    if [[ -d "$candidate/.git" && -f "$candidate/install.sh" && -f "$candidate/bin/muse-ai" ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+cmd_update() {
+  banner
+  local check_only=0 no_plugin=0
+  while (( $# > 0 )); do
+    case "$1" in
+      --check) check_only=1 ;;
+      --no-plugin) no_plugin=1 ;;
+      *) fail "unknown update option: $1" ;;
+    esac
+    shift
+  done
+  command -v git >/dev/null 2>&1 || fail "git not found; install git to update"
+  local repo
+  repo="$(find_repo || true)"
+  [[ -n $repo ]] || fail "no OmaMetaMuse clone found. Clone it first: git clone https://github.com/microhustlestack/OmaMetaMuse.git ~/OmaMetaMuse (or set MUSE_AI_REPO)"
+  info "repo: $repo"
+  info "current: $(git -C "$repo" log -1 --oneline)"
+  git -C "$repo" fetch --quiet origin || fail "git fetch failed in $repo"
+  local branch upstream behind ahead
+  branch="$(git -C "$repo" branch --show-current)"
+  [[ -n $branch ]] || fail "repo is in detached HEAD state; check out a branch first"
+  upstream="$(git -C "$repo" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)"
+  [[ -n $upstream ]] || fail "branch $branch has no upstream; set one with: git -C $repo branch --set-upstream-to=origin/$branch"
+  behind="$(git -C "$repo" rev-list --count "HEAD..$upstream")"
+  ahead="$(git -C "$repo" rev-list --count "$upstream..HEAD")"
+  if [[ $check_only -eq 1 ]]; then
+    if [[ $behind -eq 0 ]]; then
+      ok "up to date with $upstream (ahead $ahead)"
+    else
+      info "update available: $behind commit(s) behind $upstream (ahead $ahead). Run: muse-ai update"
+    fi
+    return 0
+  fi
+  if [[ -n "$(git -C "$repo" status --porcelain)" ]]; then
+    fail "repo has uncommitted changes; commit or stash them before updating: git -C $repo status"
+  fi
+  if [[ $behind -gt 0 ]]; then
+    git -C "$repo" pull --ff-only --quiet || fail "git pull --ff-only failed; resolve manually in $repo"
+    ok "pulled $behind commit(s): $(git -C "$repo" log -1 --oneline)"
+  else
+    ok "already up to date with $upstream"
+  fi
+  bash "$repo/install.sh" launcher
+  if [[ $no_plugin -eq 0 ]]; then
+    if [[ -e $PLUGIN_DEST || -L $PLUGIN_DEST ]]; then
+      "$HOME/.local/bin/muse-ai" plugin-install --force
+    else
+      "$HOME/.local/bin/muse-ai" plugin-install
+    fi
+  fi
+  ok "update complete: muse-ai $("$HOME/.local/bin/muse-ai" version | awk '{print $2}')"
+}
+
 usage() {
   banner
   cat <<'EOF'
 Usage: muse-ai <command>
 
-  doctor              Check OS, arch, Bluetooth, service, launcher, plugin
+  doctor              Check OS, arch, Bluetooth, service, launcher, plugin (--verify-pairing)
   status              Short status: service, launcher, CLI, icon, plugin
   open                Open Muse (muse.ai) as a webapp
   launcher            Install or reinstall the Muse AI menu entry
@@ -724,6 +841,7 @@ Usage: muse-ai <command>
   plugin-remove       Remove the Omarchy bar plugin
   security            Print the security notice and disclaimer
   disclaimer          Alias for security
+  update              Pull the repo, refresh CLI/launcher/plugin (--check, --no-plugin)
   version             Print the CLI version
   uninstall           Remove the launcher, icons, CLI, and plugin
 
@@ -742,7 +860,7 @@ main() {
   local cmd="${1:-}"
   if (( $# > 0 )); then shift; fi
   case "$cmd" in
-    doctor) cmd_doctor ;;
+    doctor) cmd_doctor "$@" ;;
     status) cmd_status ;;
     open) cmd_open ;;
     launcher) cmd_launcher ;;
@@ -752,6 +870,7 @@ main() {
     plugin-install) cmd_plugin_install "$@" ;;
     plugin-remove) cmd_plugin_remove "$@" ;;
     security|disclaimer) cmd_security ;;
+    update) cmd_update "$@" ;;
     version|--version|-V) cmd_version ;;
     uninstall) cmd_uninstall ;;
     ""|-h|--help|help) usage ;;

@@ -220,6 +220,63 @@ FAKE_INSTALLER_ARGS="$WORK/installer-args-all" \
 assert_contains "$WORK/install-all-2.log" "plugin already installed"
 pass "install.sh all installs the bar plugin, rerun keeps it"
 
+echo "==> pairing verification and backup pruning"
+cat > "$WORK/bin/sudo" <<'EOS'
+#!/usr/bin/env bash
+exec "$@"
+EOS
+cat > "$WORK/bin/musegadget" <<'EOS'
+#!/usr/bin/env bash
+if [[ ${1:-} == doctor ]]; then
+  echo "[OK] Pairing: Paired with Muse."
+  echo "[OK] Service: musegadget.service is active."
+  exit 0
+fi
+exit 1
+EOS
+chmod +x "$WORK/bin/sudo" "$WORK/bin/musegadget"
+bash "$HOME/.local/bin/muse-ai" doctor --verify-pairing > "$WORK/doctor-verify.log" 2>&1 || true
+assert_contains "$WORK/doctor-verify.log" "pairing: verified"
+FAKE_OMARCHY_LOG="$WORK/omarchy.log" \
+  bash "$HOME/.local/bin/muse-ai" plugin-install --force > "$WORK/plugin-force-2.log"
+backup_count="$(find "$HOME/.config/omarchy/plugins" -mindepth 1 -maxdepth 1 -type d -name '.io.github.microhustlestack.muse.backup.*' | wc -l)"
+[[ $backup_count -eq 1 ]] || die "expected 1 plugin backup kept, found $backup_count"
+pass "doctor --verify-pairing and backup pruning"
+
+echo "==> muse-ai update"
+if MUSE_AI_REPO="$WORK/no-such-repo" HOME="$WORK/no-repo-home" \
+  bash "$ROOT/bin/muse-ai" update --check >/dev/null 2>&1; then
+  die "update --check succeeded without a clone"
+fi
+git init --quiet "$WORK/origin-repo"
+git -C "$WORK/origin-repo" config user.email "test@example.invalid"
+git -C "$WORK/origin-repo" config user.name "Test"
+mkdir -p "$WORK/origin-repo/bin"
+cp "$ROOT/bin/muse-ai" "$WORK/origin-repo/bin/muse-ai"
+printf '#!/usr/bin/env bash\necho updated > "$HOME/update-marker"\n' > "$WORK/origin-repo/install.sh"
+git -C "$WORK/origin-repo" add -A
+git -C "$WORK/origin-repo" commit --quiet -m "initial"
+git clone --quiet "$WORK/origin-repo" "$WORK/clone"
+MUSE_AI_REPO="$WORK/clone" bash "$HOME/.local/bin/muse-ai" update --check > "$WORK/update-check-1.log"
+assert_contains "$WORK/update-check-1.log" "up to date"
+echo change >> "$WORK/origin-repo/README-test.txt"
+git -C "$WORK/origin-repo" add -A
+git -C "$WORK/origin-repo" commit --quiet -m "second"
+MUSE_AI_REPO="$WORK/clone" bash "$HOME/.local/bin/muse-ai" update --check > "$WORK/update-check-2.log"
+assert_contains "$WORK/update-check-2.log" "update available"
+echo dirty >> "$WORK/clone/install.sh"
+if MUSE_AI_REPO="$WORK/clone" bash "$HOME/.local/bin/muse-ai" update > "$WORK/update-dirty.log" 2>&1; then
+  die "update ran with uncommitted changes"
+fi
+assert_contains "$WORK/update-dirty.log" "uncommitted changes"
+git -C "$WORK/clone" checkout -- install.sh
+FAKE_OMARCHY_LOG="$WORK/omarchy.log" MUSE_AI_REPO="$WORK/clone" \
+  bash "$HOME/.local/bin/muse-ai" update > "$WORK/update.log" 2>&1
+assert_contains "$WORK/update.log" "update complete"
+assert_file "$HOME/update-marker"
+[[ $(git -C "$WORK/clone" log -1 --format=%s) == second ]] || die "clone was not fast-forwarded"
+pass "muse-ai update --check, dirty refusal, and fast-forward update"
+
 echo "==> user uninstall removes launcher, icons, CLI, and plugin"
 FAKE_OMARCHY_LOG="$WORK/omarchy.log" \
   bash "$HOME/.local/bin/muse-ai" uninstall > "$WORK/uninstall.log"
