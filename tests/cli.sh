@@ -192,12 +192,38 @@ fi
 FAKE_OMARCHY_LOG="$WORK/omarchy.log" \
   bash "$HOME/.local/bin/muse-ai" plugin-install --force > "$WORK/plugin-force.log"
 FAKE_OMARCHY_LOG="$WORK/omarchy.log" \
+  bash "$HOME/.local/bin/muse-ai" plugin-install --if-missing > "$WORK/plugin-if-missing.log"
+assert_contains "$WORK/plugin-if-missing.log" "plugin already installed"
+bash "$HOME/.local/bin/muse-ai" status > "$WORK/status.log" 2>&1 || true
+assert_contains "$WORK/status.log" "bar plugin: installed"
+bash "$HOME/.local/bin/muse-ai" doctor > "$WORK/doctor.log" 2>&1 || true
+assert_contains "$WORK/doctor.log" "bar plugin: installed"
+FAKE_OMARCHY_LOG="$WORK/omarchy.log" \
   bash "$HOME/.local/bin/muse-ai" plugin-remove --yes > "$WORK/plugin-remove.log"
 assert_missing "$HOME/.config/omarchy/plugins/io.github.microhustlestack.muse"
 pass "plugin install, force replace, and remove"
 
+echo "==> install.sh all includes the bar plugin and is idempotent"
+: > "$WORK/installer-args-all"
+: > "$WORK/omarchy.log"
+FAKE_INSTALLER_ARGS="$WORK/installer-args-all" \
+  FAKE_UPSTREAM_INSTALLER="$WORK/upstream.sh" \
+  FAKE_OMARCHY_LOG="$WORK/omarchy.log" \
+  bash "$ROOT/install.sh" all --accept-disclaimer --yes > "$WORK/install-all-1.log" 2>&1
+assert_file "$HOME/.config/omarchy/plugins/io.github.microhustlestack.muse/manifest.json"
+assert_file "$HOME/.local/share/applications/Muse.desktop"
+assert_contains "$WORK/omarchy.log" "plugin enable io.github.microhustlestack.muse"
+FAKE_INSTALLER_ARGS="$WORK/installer-args-all" \
+  FAKE_UPSTREAM_INSTALLER="$WORK/upstream.sh" \
+  FAKE_OMARCHY_LOG="$WORK/omarchy.log" \
+  bash "$ROOT/install.sh" all --accept-disclaimer --yes > "$WORK/install-all-2.log" 2>&1
+assert_contains "$WORK/install-all-2.log" "plugin already installed"
+pass "install.sh all installs the bar plugin, rerun keeps it"
+
 echo "==> user uninstall removes launcher, icons, CLI, and plugin"
-bash "$HOME/.local/bin/muse-ai" uninstall > "$WORK/uninstall.log"
+FAKE_OMARCHY_LOG="$WORK/omarchy.log" \
+  bash "$HOME/.local/bin/muse-ai" uninstall > "$WORK/uninstall.log"
+assert_missing "$HOME/.config/omarchy/plugins/io.github.microhustlestack.muse"
 assert_missing "$HOME/.local/share/applications/Muse.desktop"
 assert_missing "$HOME/.local/bin/muse-ai"
 assert_missing "$HOME/.local/share/icons/hicolor/256x256/apps/muse-ai.png"

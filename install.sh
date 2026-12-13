@@ -3,7 +3,7 @@
 #   bash install.sh              CLI + launcher, then print the gadget step
 #   bash install.sh launcher     CLI + launcher
 #   bash install.sh gadget       CLI + gadget service (Meta's installer)
-#   bash install.sh all          CLI + launcher + gadget service
+#   bash install.sh all          CLI + launcher + gadget service + bar plugin
 #   bash install.sh plugin       CLI + bundled bar plugin
 #   bash install.sh doctor       Run the preflight checks
 #   bash install.sh uninstall    Remove the user launcher, icons, CLI, plugin
@@ -25,7 +25,7 @@ Targets:
   default           CLI + launcher (no sudo, no token)
   launcher          CLI + launcher
   gadget            CLI + Meta's gadget installer
-  all               CLI + launcher + gadget
+  all               CLI + launcher + gadget + bar plugin
   plugin            CLI + bundled Omarchy bar plugin
   doctor            Run the preflight checks
   uninstall         Remove the user launcher, icons, CLI, and plugin
@@ -102,6 +102,7 @@ case "$target" in
     MUSE_AI_NO_BANNER=1 bash "$REPO_DIR/bin/muse-ai" install-gadget "$@"
     install_cli
     run_cli launcher
+    run_cli plugin-install --if-missing
     ;;
   plugin)
     install_cli

@@ -137,7 +137,10 @@ bash install.sh gadget
 # 4. Pair inside the 10 minute window, in the Muse app:
 #    Developer mode on, Settings, Devices, then pair this machine.
 
-# 5. Verify. install.sh puts muse-ai in ~/.local/bin.
+# 5. Install the companion bar plugin (the Muse icon in the top bar).
+muse-ai plugin-install
+
+# 6. Verify. install.sh puts muse-ai in ~/.local/bin.
 muse-ai status
 muse-ai doctor
 ```
@@ -163,7 +166,9 @@ background. The machine only needs to be awake and on Wi-Fi.
 `bash install.sh` with no argument installs the CLI and the launcher into
 `~/.local`, then prints the gadget step without running it.
 `bash install.sh gadget` runs the gadget step. `bash install.sh all` does
-the launcher, CLI, and gadget in one pass. `bash install.sh plugin`
+the launcher, CLI, gadget, and companion bar plugin in one pass (an
+already-installed plugin is left in place and re-enabled).
+`bash install.sh plugin`
 installs the companion bar plugin. `bash install.sh uninstall` removes the
 user launcher, icons, CLI, and plugin; the gadget service has its own
 removal command, `muse-ai uninstall-gadget`.
@@ -214,15 +219,15 @@ you configure; it does not install or control the gadget service.
 ## The CLI
 
 ```text
-muse-ai doctor           Check OS, arch, Bluetooth, service, launcher, icons
-muse-ai status           Short status: service, launcher, CLI, icon
+muse-ai doctor           Check OS, arch, Bluetooth, service, launcher, plugin
+muse-ai status           Short status: service, launcher, CLI, icon, plugin
 muse-ai open             Open Muse (muse.ai) as a webapp
 muse-ai launcher         Install or reinstall the Muse AI menu entry
 muse-ai install-gadget   Read the security notice, then run Meta's installer
 muse-ai uninstall-gadget Remove the gadget service
                          (--purge also deletes device identity and pairing)
 muse-ai pair-help        Print the pairing steps in order
-muse-ai plugin-install   Install the bundled Omarchy bar plugin
+muse-ai plugin-install   Install the bundled Omarchy bar plugin (--force, --if-missing)
 muse-ai plugin-remove    Remove the Omarchy bar plugin
 muse-ai security         Print the security notice and disclaimer
 muse-ai version          Print the CLI version

@@ -170,6 +170,21 @@ cmd_version() {
   printf 'muse-ai %s\n' "$MUSE_AI_VERSION"
 }
 
+report_bar_plugin() {
+  if [[ -f "$PLUGIN_DEST/manifest.json" ]]; then
+    ok "bar plugin: installed"
+    if grep -qs -- "$PLUGIN_ID" "$HOME/.config/omarchy/shell.json"; then
+      ok "bar plugin: enabled"
+    elif command -v omarchy >/dev/null 2>&1       && omarchy plugin list 2>/dev/null | awk -v id="$PLUGIN_ID" '$1 == id && $2 == "enabled" { found=1 } END { exit !found }'; then
+      ok "bar plugin: enabled"
+    else
+      warn "bar plugin: not enabled yet: omarchy plugin enable $PLUGIN_ID"
+    fi
+  else
+    warn "bar plugin: not installed yet: muse-ai plugin-install"
+  fi
+}
+
 cmd_doctor() {
   banner
   local rc=0
@@ -270,6 +285,9 @@ cmd_doctor() {
     info "Muse AI icon: not installed yet"
   fi
 
+  echo "Bar plugin"
+  report_bar_plugin
+
   echo "Tools"
   local tool
   for tool in curl git rsvg-convert omarchy-launch-webapp; do
@@ -315,6 +333,7 @@ cmd_status() {
   else
     info "icon: not installed"
   fi
+  report_bar_plugin
 }
 
 install_icon() {
@@ -549,16 +568,39 @@ plugin_source() {
   return 1
 }
 
+enable_bar_plugin() {
+  if command -v omarchy >/dev/null 2>&1; then
+    if command -v omarchy-shell >/dev/null 2>&1; then
+      omarchy-shell shell rescanPlugins >/dev/null 2>&1 || warn "could not rescan plugins; restart the shell"
+    fi
+    if omarchy plugin enable "$PLUGIN_ID" >/dev/null 2>&1; then
+      ok "plugin enabled: $PLUGIN_ID"
+    else
+      warn "could not enable automatically; run: omarchy plugin enable $PLUGIN_ID"
+    fi
+  else
+    info "Omarchy CLI not found; enable the plugin from Setup, Plugins."
+  fi
+}
+
 cmd_plugin_install() {
   banner
-  local force=0
+  local force=0 if_missing=0
   while (( $# > 0 )); do
     case "$1" in
       --force) force=1 ;;
+      --if-missing) if_missing=1 ;;
       *) fail "unknown plugin-install option: $1" ;;
     esac
     shift
   done
+
+  if [[ $if_missing -eq 1 && $force -eq 0 && ( -e $PLUGIN_DEST || -L $PLUGIN_DEST ) ]]; then
+    ok "plugin already installed: $PLUGIN_DEST"
+    enable_bar_plugin
+    info "Settings, IPC, and removal: $PLUGIN_DEST/README.md"
+    return 0
+  fi
 
   local src=""
   src="$(plugin_source || true)"
@@ -577,18 +619,7 @@ cmd_plugin_install() {
   cp -a "$src/." "$PLUGIN_DEST/"
   ok "plugin files: $PLUGIN_DEST"
 
-  if command -v omarchy >/dev/null 2>&1; then
-    if command -v omarchy-shell >/dev/null 2>&1; then
-      omarchy-shell shell rescanPlugins >/dev/null 2>&1 || warn "could not rescan plugins; restart the shell"
-    fi
-    if omarchy plugin enable "$PLUGIN_ID" >/dev/null 2>&1; then
-      ok "plugin enabled: $PLUGIN_ID"
-    else
-      warn "could not enable automatically; run: omarchy plugin enable $PLUGIN_ID"
-    fi
-  else
-    info "Omarchy CLI not found; enable the plugin from Setup, Plugins."
-  fi
+  enable_bar_plugin
   info "Settings, IPC, and removal: $PLUGIN_DEST/README.md"
 }
 
@@ -682,14 +713,14 @@ usage() {
   cat <<'EOF'
 Usage: muse-ai <command>
 
-  doctor              Check OS, arch, Bluetooth, service, launcher, icons
-  status              Short status: service, launcher, CLI, icon
+  doctor              Check OS, arch, Bluetooth, service, launcher, plugin
+  status              Short status: service, launcher, CLI, icon, plugin
   open                Open Muse (muse.ai) as a webapp
   launcher            Install or reinstall the Muse AI menu entry
   install-gadget      Read the security notice, then run Meta's installer
   uninstall-gadget    Remove the gadget service (add --purge for identity)
   pair-help           Print the pairing steps in order
-  plugin-install      Install the bundled Omarchy bar plugin
+  plugin-install      Install the bundled Omarchy bar plugin (--force, --if-missing)
   plugin-remove       Remove the Omarchy bar plugin
   security            Print the security notice and disclaimer
   disclaimer          Alias for security
